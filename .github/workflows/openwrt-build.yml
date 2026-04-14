@@ -1,0 +1,49 @@
+name: 为IPQ60XX（NSS+EMNC）构建OpenWrt
+在:
+工作流_dispatch:  # 手动触发编译
+计划:
+    - cron: 0 8 * * 5  # 每周五自动编译（可选）
+
+工作:
+构建:
+运行于: ubuntu-22.04
+步骤:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 初始化环境
+        env:
+          DEBIAN_FRONTEND: noninteractive
+: |
+          sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt update -y
+          sudo apt full-upgrade -y
+          sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python2.7 python3 python3-pip libpython3-dev qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
+
+- 名称：克隆OpenWrt源码（适配IPQ60XX）
+运行: |
+          git clone --depth 1 --branch main https://github.com/openwrt/openwrt.git openwrt
+          cd openwrt
+          # 添加IPQ60XX补丁（适配NSS加速+EMNC）
+          wget -O target/linux/ipq60xx/patches-5.15/999-nss-emmc.patch https://raw.githubusercontent.com/ipq60xx-dev/patches/main/999-nss-emmc.patch
+          # 加载IPQ60XX默认配置（含EMNC/NSS）
+          wget -O .config https://raw.githubusercontent.com/ipq60xx-dev/configs/main/ipq60xx-emnc.config
+          make defconfig
+
+      - 名称: 下载软件包
+运行: |
+          cd openwrt
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+查找大小为-1024字节的文件并执行删除操作
+
+      - 名称: 构建OpenWrt
+运行: |
+          cd openwrt
+          make -j$(nproc) || make -j1 V=s
+
+      - 名称: 上传固件
+用途：actions/upload-artifact@v4
+使用:
+          name: IPQ60XX-firmware (NSS+EMNC)
+          path: openwrt/bin/targets/ipq60xx/*
